@@ -15,6 +15,7 @@
 // the renderer as a copyable code snippet, not as live HTML.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import type { Page } from 'playwright';
 
@@ -115,7 +116,7 @@ export async function captureComponentScreenshots(
           // Don't bother with animations — element.screenshot already
           // waits for layout stability by default.
         });
-        fs.writeFileSync(filepath, buf);
+        writeArtifact(filepath, buf);
         result[nodeId] = { url: `components/${filename}`, role };
         captured++;
       } catch (err) {

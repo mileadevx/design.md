@@ -9,6 +9,7 @@
 //   pnpm engine:score stripe
 //   pnpm engine:score stripe output/stripe.com/tokens.json
 import { scoreTokens, goldPathFor } from '../eval/score';
+import { redactUrl } from '../lib/security/input';
 import { assignColorRoles, assignTypeRoles } from '../lib/engine/role-namer';
 import type { DesignTokens } from '../lib/engine/types';
 import type { GoldTokens } from '../eval/gold/types';
@@ -72,7 +73,7 @@ const gold = JSON.parse(fs.readFileSync(goldPath, 'utf-8')) as GoldTokens;
 
   console.log('');
   console.log(`  Scoreboard · ${result.brand}`);
-  console.log(`  ${result.url}`);
+  console.log(`  ${redactUrl(result.url)}`);
   console.log('  ' + ''.repeat(60));
   console.log('');
   console.log(`  COMPOSITE                                       ${result.composite}/100`);

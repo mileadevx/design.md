@@ -31,6 +31,7 @@
 // extract.ts signature change that makes this possible.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import { parseColor, deltaE, type OKLCH } from './cluster';
 import type { ColorToken, ElementStyle } from './types';
 // @ts-expect-error culori has no bundled declarations in this setup
@@ -289,7 +290,7 @@ export function applyVisibilityWeighting(
   });
 
   const newTopHex = colorTokens[0].hex;
-  fs.writeFileSync(tokensPath, JSON.stringify(tokens, null, 2));
+  writeArtifact(tokensPath, JSON.stringify(tokens, null, 2));
 
   return {
     weightedCount,

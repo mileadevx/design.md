@@ -11,8 +11,6 @@ export interface PageData {
   html: string;
   screenshots: Record<'1920' | '1440' | '768' | '375' | '320', Buffer>;
   loadTime: number;
-  triggeredModals: { screenshot: Buffer; style: Record<string, string> }[];
-  triggeredDropdowns: Record<string, string>[];
   errors: string[];
 }
 

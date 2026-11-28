@@ -195,7 +195,7 @@ export async function POST(req: Request) {
             durationMs: Date.now() - t0,
           } satisfies StageEvent);
           return { ok: true, value };
-        } catch (err) {
+        } catch {
           const message = "Extraction stage failed";
           sendEvent("stage", {
             kind: errorKind,
@@ -288,7 +288,7 @@ export async function POST(req: Request) {
         // Part 2.11 for the mirror-discipline reasoning.
         try {
           stripDarkScreenshotsOnDisk(tokensPath);
-        } catch (err) {
+        } catch {
           // Strip failure is non-fatal — tokens.json may just be larger.
           warnings.push(
             `darkScreenshots strip skipped: ${"Extraction failed"}`,
@@ -317,7 +317,7 @@ export async function POST(req: Request) {
             phase: "early",
           });
           for (const d of earlyDiagnostics) sendEvent("diagnostic", d);
-        } catch (err) {
+        } catch {
           warnings.push(
             `early diagnostics skipped: ${"Extraction failed"}`,
           );
@@ -550,7 +550,7 @@ export async function POST(req: Request) {
         let tokens: TokensShape;
         try {
           tokens = JSON.parse(fs.readFileSync(tokensPath, "utf-8"));
-        } catch (err) {
+        } catch {
           sendEvent("error", {
             message: `Failed to read tokens.json: ${
               "Extraction failed"
@@ -660,7 +660,7 @@ export async function POST(req: Request) {
           diagnostics,
         });
         sendEvent("done", {});
-      } catch (err) {
+      } catch {
         // Last-resort catch: any unexpected throw inside the stage runner
         // pipeline. Stage-level errors are already handled inside runStage;
         // this catches the controller / encoder edge cases.

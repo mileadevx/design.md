@@ -29,16 +29,18 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # LFS pull is required because `pnpm build` reads
           # public/pixelfont.woff2 via `next/font/local` at build time, and
           # that file is LFS-tracked (see .gitattributes). Without it, the
           # build sees a tiny LFS pointer instead of a real woff2 binary.
           lfs: true
+          # Don't leave the job's GITHUB_TOKEN in .git/config for later steps.
+          persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           # Pinned to match `packageManager` in package.json + the Dockerfile
           # builder stage. Floating to `9` risks CI installing a different
@@ -46,9 +48,9 @@ jobs:
           version: 9.15.0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '22'
+          node-version: '22.12.0'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -59,8 +61,7 @@ jobs:
 
       - name: Lint
         run: pnpm lint
-        # Lint failures don't block the build — surfaced as a warning instead.
-        # Flip to `continue-on-error: false` once the codebase is lint-clean.
+        # Lint is a hard gate; the codebase is lint-clean.
         continue-on-error: false
 
       - name: Egress policy tests
@@ -68,6 +69,15 @@ jobs:
 
       - name: Production dependency audit
         run: pnpm audit --prod --audit-level high
+
+      - name: All-scope dependency audit
+        run: pnpm audit --audit-level low
+
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+
+      - name: SBOM
+        run: node scripts/sbom.mjs
 
       - name: Unit tests
         run: pnpm test

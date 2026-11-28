@@ -202,7 +202,7 @@ Check the `status` field. If `status` is `"success"` or `"partial"`, proceed. If
 
 | Failure             | Symptom                                         | Fix                                                                                                                  |
 | ------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Anti-bot protection | 403/429 status, empty page                      | Re-run with `--delay 5000 --stealth` flags if available; if not, wait 30 seconds and retry                           |
+| Anti-bot protection | 403/429 status, empty page                      | Do not attempt evasion. Report the block to the user and stop for that URL.                                          |
 | Timeout             | Script hangs or reports timeout                 | Re-run with `--timeout 60000`                                                                                        |
 | CAPTCHA             | Screenshot shows CAPTCHA challenge              | Inform the user: "The site requires CAPTCHA verification. Please complete it manually, then I can retry extraction." |
 | No CSS found        | tokens.json has empty color/typography sections | The site may load styles dynamically; try adding `--wait-for css`                                                    |
@@ -1437,7 +1437,7 @@ Do NOT ask "should I continue?" between sections. Do NOT show intermediate token
 
 | Error                 | Detection                                 | Response                                                                                                 |
 | --------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Anti-bot protection   | 403/429 status, empty page content        | Wait 5 seconds, retry with stealth mode if available. After 2 failures, inform user.                     |
+| Anti-bot protection   | 403/429 status, empty page content        | Do not attempt evasion. Report the block and stop for that URL.                                         |
 | Page timeout          | Script timeout or partial load            | Increase timeout to 60s and retry. If still failing, try with `--no-javascript` for CSS-only extraction. |
 | CORS-blocked CSS      | External stylesheets return empty         | Note in DESIGN.md limitations section. Proceed with whatever CSS was accessible.                         |
 | Insufficient data     | < 8 colors or < 6 typography levels       | Suggest user provide additional page URLs for deeper extraction.                                         |

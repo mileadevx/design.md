@@ -24,6 +24,7 @@
 // Pure function  same inputs → same outputs. Scoreboard-safe.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import type { DesignTokens } from './types';
 import { assignColorRoles, type NamedColor } from './role-namer';
@@ -275,7 +276,7 @@ export function generateAndWriteRamps(
   if (!fs.existsSync(tokensPath)) return null;
   const tokens: DesignTokens = JSON.parse(fs.readFileSync(tokensPath, 'utf-8'));
   const ramps = regenerateRampsFromTokens(tokens);
-  fs.writeFileSync(
+  writeArtifact(
     path.join(outputDir, 'regenerated-ramp.json'),
     JSON.stringify(ramps, null, 2),
   );

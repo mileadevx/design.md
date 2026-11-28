@@ -1,6 +1,8 @@
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import { launchSafeBrowser, safeContext } from './safe-browser';
+import { redactUrl } from '../security/input';
 
 // @ts-expect-error culori has no bundled declarations in this setup
 import * as culori from 'culori';
@@ -319,7 +321,7 @@ async function runProof(
   try {
 
   // 1. Screenshot original site
-  console.log(`  Capturing original: ${url}`);
+  console.log(`  Capturing original: ${redactUrl(url)}`);
   const origCtx = await safeContext(browser, {
     viewport: { width: 1440, height: 900 },
     userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
@@ -444,12 +446,12 @@ async function runProof(
       timeout: 15000,
     });
     prevB64 = prevScreenshot.toString('base64');
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`  Preview capture failed: ${msg}`);
+  } catch {
+    // Playwright text can embed the file:// target and credentials, so keep it out of logs and the caller.
+    console.error('  Preview capture failed');
     await prevCtx.close().catch(() => undefined);
     await browser.close().catch(() => undefined);
-    throw new Error(`Preview capture failed: ${msg}`);
+    throw new Error('Preview capture failed');
   }
   await prevCtx.close();
   await browser.close();
@@ -483,7 +485,7 @@ async function runProof(
     previewScreenshot: prevB64,
     excludedRegions: imageRects.length,
   };
-  fs.writeFileSync(path.join(outputDir, 'proof-data.json'), JSON.stringify(proofData));
+  writeArtifact(path.join(outputDir, 'proof-data.json'), JSON.stringify(proofData));
   console.log(`  Saved proof-data.json`);
 
   // 4b. proof-summary.json  the slim, committable companion. Strips the
@@ -499,7 +501,7 @@ async function runProof(
     unmatchedColors: result.unmatchedColors,
     excludedRegions: imageRects.length,
   };
-  fs.writeFileSync(
+  writeArtifact(
     path.join(outputDir, 'proof-summary.json'),
     JSON.stringify(proofSummary, null, 2),
   );
@@ -508,7 +510,7 @@ async function runProof(
   // 5. Generate standalone proof report (kept for backwards compat)
   const html = buildProofHtml(url, origB64, prevB64, result, tokens);
   const outPath = path.join(outputDir, 'proof.html');
-  fs.writeFileSync(outPath, html);
+  writeArtifact(outPath, html);
   console.log(`  Generated proof.html → ${outPath}`);
   } finally { await browser.close().catch(() => undefined); }
 }

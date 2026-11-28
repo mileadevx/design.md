@@ -130,6 +130,47 @@ describe('generateDesignMd  header + structure', () => {
   });
 });
 
+// T16: website-derived values are untrusted. A canary must stay inert data in
+// the H1 and the provenance footer, never close the comment or start a block.
+describe('generateDesignMd  untrusted-value canaries (T16)', () => {
+  const CANARY = 'x--> <script>alert(1)</script> <!--';
+
+  it('does not let a hostile siteName close the H1 or inject markup', () => {
+    const md = generateDesignMd(makeTokens(), null, {
+      url: 'https://stripe.com/',
+      siteName: CANARY,
+    });
+    const h1 = md.split('\n').find((l) => l.startsWith('# Design System: '));
+    expect(h1).toBeDefined();
+    expect(h1).not.toContain('<script>');
+    expect(h1).not.toContain('-->');
+    expect(h1).not.toContain('<!--');
+    expect(md).not.toContain('<script>alert(1)</script>');
+  });
+
+  it('does not let a hostile URL close the provenance comment', () => {
+    const md = generateDesignMd(makeTokens(), null, { url: CANARY });
+    const footer = md.split('\n').find((l) => l.startsWith('<!-- Generated:'));
+    expect(footer).toBeDefined();
+    // Strip the deliberate delimiters, then assert the value stayed payload-free.
+    expect(footer!.startsWith('<!-- Generated: ')).toBe(true);
+    expect(footer!.endsWith(' -->')).toBe(true);
+    const value = footer!.slice('<!-- Generated: '.length, -' -->'.length);
+    expect(value).not.toContain('-->');
+    expect(value).not.toContain('<!--');
+    expect(footer).not.toContain('<script>');
+  });
+
+  it('strips control characters and collapses whitespace-derived newlines', () => {
+    const md = generateDesignMd(makeTokens(), null, {
+      url: 'https://stripe.com/',
+      siteName: 'Bad\n\nName\u0000',
+    });
+    const h1 = md.split('\n').find((l) => l.startsWith('# Design System: '));
+    expect(h1).toBe('# Design System: Bad Name');
+  });
+});
+
 describe('generateDesignMd  skipped subjective sections', () => {
   it('emits stubs for §0, §1, §7, §8 with a pointer to the universal prompt', () => {
     const md = generateDesignMd(makeTokens(), null, baseOpts);

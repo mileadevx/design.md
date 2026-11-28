@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import type { DesignTokens, ColorToken, TypographyLevel, ShadowToken, RadiusToken } from './types';
 import { validateDesignMd, type ValidationResult } from './validate';
@@ -8,6 +9,16 @@ import { validateDesignMd, type ValidationResult } from './validate';
 function safeColor(value: string): string { return /^#[0-9a-f]{3,8}$/i.test(value) ? value : 'transparent'; }
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Token values land in style attributes and <style> blocks. Drop the characters that can
+// close a declaration, an attribute or the style element, then HTML-escape the remainder.
+function cssValue(s: string): string {
+  const safe = s
+    .replace(/[<>{};!'"\\\u0000-\u001f]/g, '')
+    .replace(/\/\*|\*\//g, '')
+    .replace(/(?:url|image-set|expression)\s*\(/gi, '');
+  return esc(safe);
 }
 
 function topColors(tokens: ColorToken[], n: number): ColorToken[] {
@@ -140,31 +151,31 @@ function buildComponentPreviewHtml(colors: ColorToken[], typo: TypographyLevel[]
 
   <div class="preview-section-label">Buttons</div>
   <div class="preview-row">
-    <button class="preview-btn" style="background:${t.primaryBg};color:${t.primaryText};border-radius:${t.radius};font-family:'${esc(t.fontFamily)}',system-ui;">Primary Action</button>
-    <button class="preview-btn--secondary" style="border:1.5px solid ${t.secondaryBorderColor};color:${t.secondaryTextColor};border-radius:${t.radius};font-family:'${esc(t.fontFamily)}',system-ui;">Secondary</button>
-    <button class="preview-btn" style="background:${t.primaryBg};color:${t.primaryText};border-radius:${t.radius};font-family:'${esc(t.fontFamily)}',system-ui;opacity:0.5;cursor:not-allowed;padding:0.45rem 1rem;font-size:0.75rem;">Disabled</button>
+    <button class="preview-btn" style="background:${cssValue(t.primaryBg)};color:${cssValue(t.primaryText)};border-radius:${cssValue(t.radius)};font-family:'${cssValue(t.fontFamily)}',system-ui;">Primary Action</button>
+    <button class="preview-btn--secondary" style="border:1.5px solid ${cssValue(t.secondaryBorderColor)};color:${cssValue(t.secondaryTextColor)};border-radius:${cssValue(t.radius)};font-family:'${cssValue(t.fontFamily)}',system-ui;">Secondary</button>
+    <button class="preview-btn" style="background:${cssValue(t.primaryBg)};color:${cssValue(t.primaryText)};border-radius:${cssValue(t.radius)};font-family:'${cssValue(t.fontFamily)}',system-ui;opacity:0.5;cursor:not-allowed;padding:0.45rem 1rem;font-size:0.75rem;">Disabled</button>
   </div>
 
   <div class="preview-section-label">Card</div>
   <div style="background:${previewBg};border-radius:var(--radius);padding:1.25rem;">
-    <div class="preview-card" style="background:${previewCardBg};border:1px solid ${t.borderColor};border-radius:${t.radius};box-shadow:${esc(t.shadow)};">
-      <div class="preview-card__title" style="font-family:'${esc(t.headingFont)}',system-ui;font-weight:${t.headingWeight};color:${t.textColor};">Card Heading</div>
-      <div class="preview-card__body" style="font-family:'${esc(t.bodyFont)}',system-ui;font-weight:${t.bodyWeight};color:${t.textColor};opacity:0.75;">This card uses the extracted surface color, border, radius, shadow, and typography tokens from the analyzed design system.</div>
-      <button class="preview-btn" style="background:${t.primaryBg};color:${t.primaryText};border-radius:${t.radius};font-family:'${esc(t.fontFamily)}',system-ui;font-size:0.8rem;padding:0.4rem 1rem;">Learn More</button>
+    <div class="preview-card" style="background:${cssValue(previewCardBg)};border:1px solid ${cssValue(t.borderColor)};border-radius:${cssValue(t.radius)};box-shadow:${cssValue(t.shadow)};">
+      <div class="preview-card__title" style="font-family:'${cssValue(t.headingFont)}',system-ui;font-weight:${cssValue(t.headingWeight)};color:${cssValue(t.textColor)};">Card Heading</div>
+      <div class="preview-card__body" style="font-family:'${cssValue(t.bodyFont)}',system-ui;font-weight:${cssValue(t.bodyWeight)};color:${cssValue(t.textColor)};opacity:0.75;">This card uses the extracted surface color, border, radius, shadow, and typography tokens from the analyzed design system.</div>
+      <button class="preview-btn" style="background:${cssValue(t.primaryBg)};color:${cssValue(t.primaryText)};border-radius:${cssValue(t.radius)};font-family:'${cssValue(t.fontFamily)}',system-ui;font-size:0.8rem;padding:0.4rem 1rem;">Learn More</button>
     </div>
   </div>
 
   <div class="preview-section-label">Input + Button</div>
   <div class="preview-form">
-    <input class="preview-input" type="text" placeholder="Enter your email" style="border:1.5px solid ${t.borderColor};border-radius:${t.radius};font-family:'${esc(t.bodyFont)}',system-ui;color:${t.textColor};">
-    <button class="preview-btn" style="background:${t.primaryBg};color:${t.primaryText};border-radius:${t.radius};font-family:'${esc(t.fontFamily)}',system-ui;">Subscribe</button>
+    <input class="preview-input" type="text" placeholder="Enter your email" style="border:1.5px solid ${cssValue(t.borderColor)};border-radius:${cssValue(t.radius)};font-family:'${cssValue(t.bodyFont)}',system-ui;color:${cssValue(t.textColor)};">
+    <button class="preview-btn" style="background:${cssValue(t.primaryBg)};color:${cssValue(t.primaryText)};border-radius:${cssValue(t.radius)};font-family:'${cssValue(t.fontFamily)}',system-ui;">Subscribe</button>
   </div>
 
   <div class="preview-section-label">Badges</div>
   <div class="preview-row">
-    <span class="preview-badge" style="background:${t.primaryBg};color:${t.primaryText};border-radius:${t.radius};">Brand</span>
-    <span class="preview-badge" style="background:${t.successColor};color:${contrastOn(t.successColor)};border-radius:${t.radius};">Success</span>
-    <span class="preview-badge" style="background:${t.warningColor};color:${contrastOn(t.warningColor)};border-radius:${t.radius};">Warning</span>
+    <span class="preview-badge" style="background:${cssValue(t.primaryBg)};color:${cssValue(t.primaryText)};border-radius:${cssValue(t.radius)};">Brand</span>
+    <span class="preview-badge" style="background:${cssValue(t.successColor)};color:${contrastOn(t.successColor)};border-radius:${cssValue(t.radius)};">Success</span>
+    <span class="preview-badge" style="background:${cssValue(t.warningColor)};color:${contrastOn(t.warningColor)};border-radius:${cssValue(t.radius)};">Warning</span>
   </div>
 </div>`;
 }
@@ -208,7 +219,7 @@ interface ProofData {
 
 //  HTML 
 
-function generateReportHtml(
+export function generateReportHtml(
   tokens: DesignTokens,
   validation: ValidationResult | null,
   designMdContent: string | null,
@@ -233,7 +244,7 @@ function generateReportHtml(
   const googleFontsTag = googleFontsLinks.length > 0
     ? googleFontsLinks.map((l) => `<link rel="stylesheet" href="${esc(l)}">`).join('\n')
     : uniqueFamilies.length > 0
-      ? `<!-- Note: ${uniqueFamilies.join(', ')} may be proprietary -->`
+      ? `<!-- Note: ${uniqueFamilies.map((f) => f.replace(/--+>/g, '--&gt;')).join(', ')} may be proprietary -->`
       : '';
 
   return `<!DOCTYPE html>
@@ -250,7 +261,7 @@ ${googleFontsTag}
     --text: #1a1a2e;
     --text-muted: #6b7280;
     --border: #e5e7eb;
-    --primary: ${primary};
+    --primary: ${cssValue(primary)};
     --radius: 10px;
     --shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
     --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
@@ -457,24 +468,24 @@ ${score !== null ? `
   ${brandColors.length > 0 ? `
   <div class="color-section-label">Brand Colors (${brandColors.length})</div>
   <div class="color-grid">
-${brandColors.map((c) => `    <div class="swatch"><div class="swatch__color" style="background:${c.hex};color:${contrastOn(c.hex)}">${c.hex}</div><div class="swatch__meta">${colorRole(c)}<br>×${c.frequency}</div></div>`).join('\n')}
+${brandColors.map((c) => `    <div class="swatch"><div class="swatch__color" style="background:${cssValue(c.hex)};color:${contrastOn(c.hex)}">${esc(c.hex)}</div><div class="swatch__meta">${colorRole(c)}<br>×${c.frequency}</div></div>`).join('\n')}
   </div>` : ''}
   ${structuralColors.length > 0 ? `
   <div class="color-section-label">Structural Colors (${structuralColors.length})</div>
   <div class="color-grid">
-${structuralColors.map((c) => `    <div class="swatch"><div class="swatch__color" style="background:${c.hex};color:${contrastOn(c.hex)}">${c.hex}</div><div class="swatch__meta">${colorRole(c)}<br>×${c.frequency}</div></div>`).join('\n')}
+${structuralColors.map((c) => `    <div class="swatch"><div class="swatch__color" style="background:${cssValue(c.hex)};color:${contrastOn(c.hex)}">${esc(c.hex)}</div><div class="swatch__meta">${colorRole(c)}<br>×${c.frequency}</div></div>`).join('\n')}
   </div>` : ''}
 </div>
 
 <!-- ═══════════ TYPOGRAPHY ═══════════ -->
 <div class="card">
   <h2>🔤 Typography Scale</h2>
-${typo.map((t) => `  <div class="typo-row"><span class="typo-sample" style="font-family:'${esc(t.fontFamily)}',system-ui;font-size:min(${t.fontSize},2rem);font-weight:${t.fontWeight};line-height:${t.lineHeight}">The quick brown fox jumps</span><span class="typo-spec">${esc(t.fontFamily)} ${t.fontSize} w${t.fontWeight}</span></div>`).join('\n')}
+${typo.map((t) => `  <div class="typo-row"><span class="typo-sample" style="font-family:'${cssValue(t.fontFamily)}',system-ui;font-size:min(${cssValue(t.fontSize)},2rem);font-weight:${cssValue(t.fontWeight)};line-height:${cssValue(t.lineHeight)}">The quick brown fox jumps</span><span class="typo-spec">${esc(t.fontFamily)} ${esc(t.fontSize)} w${esc(t.fontWeight)}</span></div>`).join('\n')}
 </div>
 
 <div class="grid-2">
-${shadows.length > 0 ? `<div class="card"><h2>🌑 Shadows (${shadows.length})</h2><div class="shadow-row">${shadows.map((s) => `<div class="shadow-demo" style="box-shadow:${esc(s.value)}">${esc(s.type)}</div>`).join('')}</div></div>` : ''}
-${radii.length > 0 ? `<div class="card"><h2>◼️ Radius (${radii.length})</h2><div class="radius-row">${radii.map((r) => `<div class="radius-demo" style="border-radius:${r.value}">${r.value}</div>`).join('')}</div></div>` : ''}
+${shadows.length > 0 ? `<div class="card"><h2>🌑 Shadows (${shadows.length})</h2><div class="shadow-row">${shadows.map((s) => `<div class="shadow-demo" style="box-shadow:${cssValue(s.value)}">${esc(s.type)}</div>`).join('')}</div></div>` : ''}
+${radii.length > 0 ? `<div class="card"><h2>◼️ Radius (${radii.length})</h2><div class="radius-row">${radii.map((r) => `<div class="radius-demo" style="border-radius:${cssValue(r.value)}">${esc(r.value)}</div>`).join('')}</div></div>` : ''}
 </div>
 
 <!-- ═══════════ COMPONENTS ═══════════ -->
@@ -486,7 +497,7 @@ ${tokens.components && tokens.components.length > 0 ? `
     <tbody>
 ${tokens.components.map((cg: { type: string; variants: { name: string; count: number }[] }) => {
   const total = cg.variants.reduce((s: number, v: { count: number }) => s + v.count, 0);
-  return `      <tr><td>${esc(cg.type)}</td><td>${cg.variants.map((v: { name: string }) => v.name).join(', ')}</td><td>${total}</td></tr>`;
+  return `      <tr><td>${esc(cg.type)}</td><td>${cg.variants.map((v: { name: string }) => esc(v.name)).join(', ')}</td><td>${total}</td></tr>`;
 }).join('\n')}
     </tbody>
   </table>
@@ -621,7 +632,7 @@ export function generateReport(
 
   const html = generateReportHtml(tokens, validation, designMdContent, proofData);
   const outPath = path.join(outputDir, 'report.html');
-  fs.writeFileSync(outPath, html);
+  writeArtifact(outPath, html);
   console.log(`  Generated report.html → ${outPath}`);
 
   if (validation) {

@@ -17,11 +17,37 @@ globalV6.addSubnet('2000::',3,'ipv6');
 for (const [ip,bits] of [
   ['2001::',23],['2001:db8::',32],['2002::',16],['3fff::',20],
 ]) denied.addSubnet(ip,bits,'ipv6');
-for (const cidr of (process.env.DESIGNMD_DENY_CIDRS || '').split(',').filter(Boolean)) {
-  const [ip, bits] = cidr.trim().split('/');
-  const family = net.isIP(ip);
-  if (!family || !/^\d+$/.test(bits || '') || Number(bits) > (family===4?32:128)) throw new Error('Invalid deny CIDR');
-  denied.addSubnet(ip,Number(bits),family===4?'ipv4':'ipv6');
+const IPV4_CIDR = /^(?:\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/;
+const IPV6_CIDR = /^[0-9a-f:]+\/\d{1,3}$/i;
+// Malformed entries throw at startup. Silently skipping a deny entry would
+// widen the allowlist, so the process must fail closed instead.
+export function parseDenyCidrs(value, list=denied) {
+  for (const raw of (value || '').split(',').filter(Boolean)) {
+    const cidr = raw.trim();
+    if (!IPV4_CIDR.test(cidr) && !IPV6_CIDR.test(cidr)) throw new Error(`Invalid deny CIDR: ${cidr}`);
+    const [ip, bits] = cidr.split('/');
+    const family = net.isIP(ip);
+    if (!family || Number(bits) > (family===4?32:128)) throw new Error(`Invalid deny CIDR: ${cidr}`);
+    // Register by the family in the CIDR text, not by any later observed
+    // address: a v4 subnet must still match its ::ffff: mapped form.
+    list.addSubnet(ip,Number(bits),family===4?'ipv4':'ipv6');
+  }
+  return list;
+}
+parseDenyCidrs(process.env.DESIGNMD_DENY_CIDRS);
+export function parseBindAddress(value) {
+  const host=(value || '').trim() || '127.0.0.1';
+  if (net.isIP(host)) return host;
+  // Hostnames are not accepted: a name could resolve to a different interface
+  // than the operator believes they bound.
+  throw new Error(`Invalid egress bind address: ${host}`);
+}
+export function parsePort(value) {
+  const raw=(value || '').trim() || '8081';
+  // Digits only: Number() would also accept '1e4', '0x1f' and '80.5'.
+  const port=Number(raw);
+  if (!/^\d+$/.test(raw) || port<1 || port>65535) throw new Error(`Invalid egress port: ${value}`);
+  return port;
 }
 export function publicAddress(ip) {
   const family=net.isIP(ip);
@@ -29,8 +55,22 @@ export function publicAddress(ip) {
   if (family===6) return globalV6.check(ip,'ipv6') && !denied.check(ip,'ipv6');
   return false;
 }
-export async function resolvePublic(host, resolver=lookup) {
-  const answers = net.isIP(host) ? [{address:host,family:net.isIP(host)}] : await resolver(host,{all:true,verbatim:true});
+// c-ares defaults are unbounded enough that a hostile or stalled resolver can
+// hold a CONNECT slot open. Bound the lookup independently of the socket timers.
+const DNS_TIMEOUT_MS = Number(process.env.DESIGNMD_DNS_TIMEOUT_MS || 5_000);
+async function boundedLookup(host) {
+  let timer;
+  try {
+    return await Promise.race([
+      lookup(host, {all:true, verbatim:true}),
+      new Promise((_, reject) => {
+        timer = setTimeout(()=>(reject(new Error('DNS timeout')), undefined), DNS_TIMEOUT_MS);
+      }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
+export async function resolvePublic(host, resolver=boundedLookup) {
+  const answers = net.isIP(host) ? [{address:host,family:net.isIP(host)}] : await resolver(host);
   if (!answers.length || answers.some(a=>!publicAddress(a.address)||a.family!==net.isIP(a.address))) throw new Error('Destination denied');
   return answers[0];
 }
@@ -78,5 +118,10 @@ export function createProxy() {
   return server;
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
-  createProxy().listen(8081,'0.0.0.0',()=>console.log('Restricted HTTPS egress ready'));
+  // Loopback by default: a bare `node security/egress-proxy.mjs` must not be
+  // reachable from another host. Compose opts in explicitly, because `app`
+  // resolves the proxy by service name across the isolated bridge network.
+  const host=parseBindAddress(process.env.DESIGNMD_EGRESS_BIND);
+  const port=parsePort(process.env.DESIGNMD_EGRESS_PORT);
+  createProxy().listen(port,host,()=>console.log(`Restricted HTTPS egress ready on ${host}:${port}`));
 }

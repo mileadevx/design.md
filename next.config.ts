@@ -32,10 +32,8 @@ const nextConfig: NextConfig = {
     root: projectRoot,
   },
   // `playwright` and `playwright-core` are already in Next.js's default
-  // server-external opt-out list. Adding the three our engine uses that aren't:
+  // server-external opt-out list. Adding the one our engine uses that isn't:
   serverExternalPackages: [
-    "playwright-extra",
-    "puppeteer-extra-plugin-stealth",
     "css-tree",
   ],
 };

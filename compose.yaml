@@ -22,6 +22,15 @@ services:
     image: node:22-bookworm-slim
     user: "1000:1000"
     command: ["node","/proxy/egress-proxy.mjs"]
+    environment:
+      # The proxy defaults to loopback. Inside this container the network
+      # namespace is the boundary, so listen on all interfaces to be reachable
+      # as `egress` from `app` over `isolated` only (internal, unpublished).
+      DESIGNMD_EGRESS_BIND: "0.0.0.0"
+      DESIGNMD_EGRESS_PORT: "8081"
+      # Empty by default; set to deny extra ranges (e.g. a VPC CIDR) without
+      # editing the proxy. Malformed values abort startup.
+      DESIGNMD_DENY_CIDRS: ""
     volumes:
       - ./security/egress-proxy.mjs:/proxy/egress-proxy.mjs:ro
     networks: [isolated, outbound]

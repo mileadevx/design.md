@@ -7,6 +7,11 @@
 // byte-identical to upstream for mirror cleanliness (see MIRROR.md).
 import * as path from 'path';
 import { extract, parseArgs } from '../lib/engine/extract';
+import {
+  canonicalizePublicUrl,
+  canonicalizePublicUrls,
+  redactUrl,
+} from '../lib/security/input';
 import { stripDarkScreenshotsOnDisk } from '../lib/engine/strip-dark-screenshots';
 import { applyButtonClustering } from '../lib/engine/button-cluster';
 
@@ -44,6 +49,29 @@ Examples:
   }
 
   const opts = parseArgs(process.argv);
+  // The engine's parseArgs only coerces a scheme; it accepts http://,
+  // embedded credentials, query strings and arbitrary ports. Enforce the
+  // same URL policy the API route uses so the CLI cannot reach origins the
+  // SPA route rejects. The rejected target is logged redacted: it may carry
+  // credentials or a token in its query string.
+  try {
+    opts.urls = canonicalizePublicUrls(opts.urls);
+    if (opts.extraUrls) opts.extraUrls = canonicalizePublicUrls(opts.extraUrls);
+  } catch {
+    const bad = [...opts.urls, ...(opts.extraUrls ?? [])].find((u) => {
+      try {
+        canonicalizePublicUrl(u);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    console.error(`Rejected URL: ${redactUrl(bad ?? '')}`);
+    console.error(
+      'Only public HTTPS URLs without credentials, query or fragment are accepted.',
+    );
+    process.exit(2);
+  }
   const pageExtractions = await extract(opts);
   const tokensPath = path.join(opts.output, 'tokens.json');
 

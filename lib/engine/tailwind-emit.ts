@@ -16,6 +16,7 @@
 // Pure function  same inputs → same output. Scoreboard-safe.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import type { DesignTokens, RadiusToken, ShadowToken } from './types';
 import {
@@ -344,10 +345,12 @@ export function buildTailwindCss(
 ): string {
   const siteName = deriveSiteName(opts.url);
   const date = opts.date ?? new Date().toISOString().slice(0, 10);
+  // `*/` survives URL normalization, so it must not reach a block comment terminator.
+  const safeSite = (v: string) => v.replace(/\*\//g, '* /');
 
   //  Header comment 
   const headerLines: string[] = [];
-  headerLines.push(`/* Tailwind v4 @theme  ${siteName} (${opts.url})`);
+  headerLines.push(`/* Tailwind v4 @theme  ${safeSite(siteName)} (${safeSite(opts.url)})`);
   headerLines.push(` *`);
   headerLines.push(` * Generated: ${date}`);
   if (ramps?.brand) {
@@ -465,6 +468,6 @@ export function generateAndWriteTailwindCss(
 
   const css = buildTailwindCss(tokens, ramps, { url });
   const destPath = path.join(outputDir, 'tailwind.css');
-  fs.writeFileSync(destPath, css);
+  writeArtifact(destPath, css);
   return destPath;
 }

@@ -1667,7 +1667,6 @@ function ReferenceFeatureRecipeCard({
   tokens: ReferenceCardTokens;
 }) {
   const IconGlyph = CARD_ICONS[recipe.icon] ?? CARD_ICONS["trending-up"];
-  const surface = recipe.surface ?? tokens.surface;
   const ink = recipe.textColor ?? tokens.ink;
   // When the card has an override surface (Wise white-on-green), the
   // body-text mutedink contrast loses meaning — switch to the primary

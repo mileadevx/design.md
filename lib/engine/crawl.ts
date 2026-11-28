@@ -38,7 +38,6 @@ const SCROLL_STEP_RATIO = 0.8;
 const SCROLL_PAUSE_MS = 500;
 const NAV_TIMEOUT = 60_000;
 const SAME_DOMAIN_DELAY_MS = 300;
-const MAX_MODALS = 2;
 
 const RESOURCE_EXTENSIONS = new Set([
   '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.avif',
@@ -57,11 +56,6 @@ const MEDIUM_PRIORITY_PATHS = new Set([
   '/integrations', '/404', '/about', '/features',
   '/support', '/help', '/faq',
 ]);
-
-const SAFE_BUTTON_PATTERNS = [
-  /sign\s*up/i, /get\s*started/i, /contact/i, /demo/i,
-  /try/i, /learn\s*more/i, /subscribe/i, /join/i, /watch/i,
-];
 
 const COOKIE_SELECTORS = [
   '[class*="cookie"]', '[id*="cookie"]',
@@ -436,134 +430,6 @@ async function scrollForLazyLoad(page: Page): Promise<void> {
   await delay(300);
 }
 
-//  Popup Triggering 
-
-async function triggerDropdowns(
-  page: Page,
-): Promise<Record<string, string>[]> {
-  const dropdowns: Record<string, string>[] = [];
-
-  const navItems = await page.locator('nav > ul > li, nav > div > a, nav > ul > li > a').all();
-  const itemsToHover = navItems.slice(0, 5);
-
-  for (const item of itemsToHover) {
-    try {
-      await item.hover({ timeout: 2000 });
-      await delay(500);
-
-      // Check for visible floating menus
-      const floatingStyles = await page.evaluate(() => {
-        const candidates = document.querySelectorAll(
-          '[class*="dropdown"], [class*="menu"], [class*="submenu"], [role="menu"], [class*="popover"]',
-        );
-        const results: Record<string, string>[] = [];
-
-        for (const el of candidates) {
-          const style = window.getComputedStyle(el);
-          if (style.display === 'none' || style.visibility === 'hidden') continue;
-          if (parseFloat(style.opacity) === 0) continue;
-
-          results.push({
-            display: style.display,
-            position: style.position,
-            backgroundColor: style.backgroundColor,
-            borderRadius: style.borderRadius,
-            boxShadow: style.boxShadow,
-            padding: style.padding,
-            zIndex: style.zIndex,
-            width: style.width,
-            maxHeight: style.maxHeight,
-          });
-        }
-
-        return results;
-      });
-
-      dropdowns.push(...floatingStyles);
-    } catch {
-      // Hover failed, continue
-    }
-  }
-
-  return dropdowns;
-}
-
-async function triggerModals(
-  page: Page,
-): Promise<Array<{ screenshot: Buffer; style: Record<string, string> }>> {
-  const modals: Array<{ screenshot: Buffer; style: Record<string, string> }> = [];
-  let modalCount = 0;
-
-  const buttons = await page.locator('button, a[role="button"], [type="button"]').all();
-
-  for (const button of buttons) {
-    if (modalCount >= MAX_MODALS) break;
-
-    try {
-      const text = await button.textContent({ timeout: 1000 });
-      if (!text) continue;
-
-      const isSafe = SAFE_BUTTON_PATTERNS.some((pattern) => pattern.test(text));
-      if (!isSafe) continue;
-
-      // Check visibility
-      const isVisible = await button.isVisible();
-      if (!isVisible) continue;
-
-      await button.click({ timeout: 3000 });
-      await delay(1000);
-
-      // Check for modal/overlay
-      const modalData = await page.evaluate(() => {
-        const modalSelectors = [
-          '[role="dialog"]', '[class*="modal"]', '[class*="dialog"]',
-          '[class*="overlay"]', '[aria-modal="true"]',
-        ];
-
-        for (const sel of modalSelectors) {
-          const el = document.querySelector(sel);
-          if (!el) continue;
-
-          const style = window.getComputedStyle(el);
-          if (style.display === 'none' || style.visibility === 'hidden') continue;
-
-          return {
-            found: true,
-            style: {
-              backgroundColor: style.backgroundColor,
-              borderRadius: style.borderRadius,
-              boxShadow: style.boxShadow,
-              padding: style.padding,
-              maxWidth: style.maxWidth,
-              width: style.width,
-              zIndex: style.zIndex,
-              position: style.position,
-            },
-          };
-        }
-
-        return { found: false as const, style: {} as Record<string, string> };
-      });
-
-      if (modalData.found) {
-        const screenshot = await page.screenshot({ fullPage: false });
-        modals.push({ screenshot, style: modalData.style as Record<string, string> });
-        modalCount++;
-      }
-
-      // Close modal
-      await page.keyboard.press('Escape');
-      await delay(500);
-    } catch {
-      // Button interaction failed, try to recover
-      await page.keyboard.press('Escape').catch(() => {});
-      await delay(300);
-    }
-  }
-
-  return modals;
-}
-
 //  Multi-Viewport Screenshots 
 
 type ViewportLabel = '1920' | '1440' | '768' | '375' | '320';
@@ -663,12 +529,6 @@ async function processPage(
     // Lazy-load scrolling
     await scrollForLazyLoad(page);
 
-    // Trigger dropdowns
-    const triggeredDropdowns: Awaited<ReturnType<typeof triggerDropdowns>> = [];
-
-    // Trigger modals
-    const triggeredModals: Awaited<ReturnType<typeof triggerModals>> = [];
-
     // Get HTML after all interactions
     const html = await page.content();
 
@@ -684,8 +544,6 @@ async function processPage(
         html,
         screenshots,
         loadTime,
-        triggeredModals,
-        triggeredDropdowns,
         errors,
       },
       discoveredLinks,

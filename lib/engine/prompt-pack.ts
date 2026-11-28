@@ -16,6 +16,7 @@
 // then "how to use this" + 4 example prompts + cardinal rule for the agent.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import type {
   ColorToken,
@@ -365,5 +366,5 @@ export function generatePromptPack(
   const prompt = buildUniversalPrompt(tokens, url);
   const promptsDir = path.join(outputDir, 'prompts');
   fs.mkdirSync(promptsDir, { recursive: true });
-  fs.writeFileSync(path.join(promptsDir, 'universal.md'), prompt);
+  writeArtifact(path.join(promptsDir, 'universal.md'), prompt);
 }

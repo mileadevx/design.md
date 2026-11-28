@@ -26,6 +26,7 @@
 // Pure function  same inputs → same output. Scoreboard-safe.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import type { DesignTokens, RadiusToken } from './types';
 import { assignColorRoles, type NamedColor } from './role-namer';
@@ -362,7 +363,8 @@ function renderHeader(opts: BuildOptions, confidence: 'high' | 'medium', primary
       : 'MEDIUM (source uses Tailwind without shadcn primitives)';
 
   const lines = [
-    `/* shadcn theme  ${siteName} (${opts.url})`,
+    // `*/` survives URL normalization, so it must not reach a block comment terminator.
+    `/* shadcn theme  ${siteName.replace(/\*\//g, '* /')} (${opts.url.replace(/\*\//g, '* /')})`,
     ` *`,
     ` * Generated:    ${date}`,
     ` * Confidence:   ${confidenceText}`,
@@ -510,12 +512,12 @@ export function generateAndWriteShadcnCss(
   const result = buildShadcnCss(tokens, ramps, { url });
   if (result.css) {
     const destPath = path.join(outputDir, 'shadcn-theme.css');
-    fs.writeFileSync(destPath, result.css);
+    writeArtifact(destPath, result.css);
     return { wrote: 'css', path: destPath };
   }
   if (result.omitReason) {
     const destPath = path.join(outputDir, 'shadcn-omit-reason.md');
-    fs.writeFileSync(destPath, result.omitReason);
+    writeArtifact(destPath, result.omitReason);
     return { wrote: 'reason', path: destPath };
   }
   return { wrote: null, path: null };

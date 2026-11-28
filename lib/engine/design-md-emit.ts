@@ -32,6 +32,7 @@
 // reader to the universal prompt  the structure stays complete.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import type {
   ColorToken,
@@ -95,7 +96,7 @@ export function generateDesignMd(
   };
 
   const date = new Date().toISOString().slice(0, 10);
-  const siteName = opts.siteName ?? deriveSiteName(opts.url);
+  const siteName = safeMdText(opts.siteName ?? deriveSiteName(opts.url));
   const framework = report?.framework;
   const frameworkLabel = framework?.uiFramework
     ?? (framework?.tailwind?.detected ? 'Tailwind' : 'none');
@@ -140,7 +141,7 @@ export function generateDesignMd(
   // past. Same four lines, same order, same content.
   out.push('');
   out.push(
-    `<!-- Generated: ${date} | Source: ${opts.url} | Pages: ${pageCount} | Framework: ${frameworkLabel} | Format: v2 -->`,
+    `<!-- Generated: ${date} | Source: ${safeMdText(opts.url)} | Pages: ${pageCount} | Framework: ${frameworkLabel} | Format: v2 -->`,
   );
   out.push(
     '<!-- This is not the official design system. Colors, fonts, and spacing may not be 100% accurate. -->',
@@ -173,11 +174,29 @@ export function generateAndWriteDesignMd(
 
   const md = generateDesignMd(tokens, report, { url });
   const destPath = path.join(outputDir, 'DESIGN.md');
-  fs.writeFileSync(destPath, md);
+  writeArtifact(destPath, md);
   return destPath;
 }
 
 //  Helpers 
+
+/**
+ * Untrusted values go through here before landing in generated Markdown.
+ * `-->` closes an HTML comment, and a leading `#`/`>`/list marker would
+ * start a block. `deriveSiteName` is not enough: `siteName` and `url` are
+ * caller-supplied and reach both the H1 and the provenance footer.
+ */
+function safeMdText(value: string): string {
+  return value
+    .replace(/(--!?>)|<!--/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^([#>+*=-]|\d+\.)/, '\\$1')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 
 function deriveSiteName(url: string): string {
   try {

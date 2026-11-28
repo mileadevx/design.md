@@ -38,6 +38,7 @@
 // don't need to change.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import { parseColor, parsePxValue, deltaE, type OKLCH } from './cluster';
 import { computeElementWeight, type Viewport, DEFAULT_VIEWPORT } from './visibility-weight';
 import { assignColorRoles, type ColorRole } from './role-namer';
@@ -131,7 +132,7 @@ export function applyButtonClustering(
     components.unshift(buttonGroup);
   }
   tokens.components = components;
-  fs.writeFileSync(tokensPath, JSON.stringify(tokens, null, 2));
+  writeArtifact(tokensPath, JSON.stringify(tokens, null, 2));
 
   return { candidateCount, variantCount: variants.length, mutated: true };
 }

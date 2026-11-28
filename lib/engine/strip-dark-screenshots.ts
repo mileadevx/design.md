@@ -24,6 +24,7 @@
 // extraction may have failed for unrelated reasons.
 
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 
 export function stripDarkScreenshotsOnDisk(tokensPath: string): boolean {
   if (!fs.existsSync(tokensPath)) return false;
@@ -49,6 +50,6 @@ export function stripDarkScreenshotsOnDisk(tokensPath: string): boolean {
 
   // The cast is safe because we just verified the shape above.
   (parsed as { darkMode: { darkScreenshots: unknown } }).darkMode.darkScreenshots = null;
-  fs.writeFileSync(tokensPath, JSON.stringify(parsed, null, 2));
+  writeArtifact(tokensPath, JSON.stringify(parsed, null, 2));
   return true;
 }

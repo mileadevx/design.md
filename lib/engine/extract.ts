@@ -1,6 +1,8 @@
 import * as path from 'path';
 import { launchSafeBrowser, safeContext } from './safe-browser';
+import { redactUrl } from '../security/input';
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import { crawlPages, type WaitStrategy } from './crawl';
 import { collectDOM } from './dom-collector';
 import {
@@ -190,7 +192,7 @@ interface PageExtraction {
 async function extract(options: ExtractOptions): Promise<PageExtraction[]> {
   const startTime = Date.now();
   console.log(`\n  Design MD Generator Extracting design tokens\n`);
-  console.log(`  URLs: ${options.urls.join(', ')}`);
+  console.log(`  URLs: ${options.urls.map(redactUrl).join(', ')}`);
   console.log(`  Output: ${options.output}`);
   console.log(`  Max pages: ${options.maxPages}`);
   console.log('');
@@ -215,7 +217,7 @@ async function extract(options: ExtractOptions): Promise<PageExtraction[]> {
   if (crawlResult.failedUrls.length > 0) {
     console.log(`  Failed: ${crawlResult.failedUrls.length} URLs`);
     for (const f of crawlResult.failedUrls) {
-      console.log(`    - ${f.url}: ${f.reason}`);
+      console.log(`    - ${redactUrl(f.url)}: ${f.reason}`);
     }
   }
 
@@ -228,7 +230,7 @@ async function extract(options: ExtractOptions): Promise<PageExtraction[]> {
     const slug = urlToSlug(page.url);
     for (const [viewport, buffer] of Object.entries(page.screenshots)) {
       const filename = `${slug}-${viewport}.png`;
-      fs.writeFileSync(path.join(options.output, 'screenshots', filename), buffer);
+      writeArtifact(path.join(options.output, 'screenshots', filename), buffer);
     }
   }
   log(options.verbose, 'Screenshots saved.');
@@ -306,7 +308,7 @@ async function extract(options: ExtractOptions): Promise<PageExtraction[]> {
         componentScreenshots,
       });
     } catch (err) {
-      console.log(`    WARN: Extraction failed for ${pageData.url}: ${err}`);
+      console.log(`    WARN: Extraction failed for ${redactUrl(pageData.url)}: ${err}`);
     } finally {
       await context.close();
     }
@@ -339,22 +341,22 @@ async function extract(options: ExtractOptions): Promise<PageExtraction[]> {
 
         if (darkModeData.supported) {
           (darkModeData as DarkModeData & { detectionSource?: string }).detectionSource = candidate.url;
-          console.log(`  Dark mode: detected (${darkModeData.detectionMethod}) on ${candidate.url}`);
+          console.log(`  Dark mode: detected (${darkModeData.detectionMethod}) on ${redactUrl(candidate.url)}`);
 
           // Save dark mode screenshots
           if (darkModeData.darkScreenshots) {
             for (const [viewport, buffer] of Object.entries(darkModeData.darkScreenshots)) {
               const slug = candidate.index === 0 ? 'homepage' : `page-${candidate.index}`;
               const filename = `${slug}-dark-${viewport}.png`;
-              fs.writeFileSync(path.join(options.output, 'screenshots', 'dark', filename), buffer);
+              writeArtifact(path.join(options.output, 'screenshots', 'dark', filename), buffer);
             }
           }
           break; // Found dark mode, stop searching
         } else {
-          log(options.verbose, `  No dark mode on ${candidate.url}, trying next page...`);
+          log(options.verbose, `  No dark mode on ${redactUrl(candidate.url)}, trying next page...`);
         }
       } catch (err) {
-        log(options.verbose, `  Dark mode detection failed on ${candidate.url}: ${err}`);
+        log(options.verbose, `  Dark mode detection failed on ${redactUrl(candidate.url)}: ${err}`);
       } finally {
         await context.close();
       }
@@ -499,34 +501,10 @@ async function extract(options: ExtractOptions): Promise<PageExtraction[]> {
     finalTokens = mergeTokenSets(existingTokens, tokens);
     console.log(`  Merged: ${existingTokens.colorTokens.length} existing + ${tokens.colorTokens.length} new → ${finalTokens.colorTokens.length} colors`);
   }
-  fs.writeFileSync(
+  writeArtifact(
     path.join(options.output, 'tokens.json'),
     JSON.stringify(finalTokens, null, 2),
   );
-  // Instance-identity probe — when production "files not found" 404s, the
-  // log line below will tell us whether the write happened on the SAME
-  // container instance that later serves the file-fetch (compare against
-  // the corresponding `[file-server 404]` line in app/api/output/[...path]).
-  // K_REVISION is set by Cloud Run automatically; falsy on local dev.
-  console.log('[extract] wrote tokens.json');
-
-  // raw-data.json (full raw data for debugging)
-  const rawData = {
-    pages: pageExtractions.map(pe => ({
-      url: pe.url,
-      elementCount: pe.dom.elements.length,
-      cssVariableCount: pe.dom.cssVariables.length,
-      gradientCount: pe.dom.gradients.length,
-      svgCount: pe.dom.svgSizes.length,
-      cssRuleCount: pe.css?.totalRuleCount ?? 0,
-      interactionCount: pe.interactions?.captures.length ?? 0,
-    })),
-  };
-  fs.writeFileSync(
-    path.join(options.output, 'raw-data.json'),
-    JSON.stringify(rawData, null, 2),
-  );
-
   // extraction-report.json
   const report: ExtractionReport = {
     startTime: new Date(startTime).toISOString(),
@@ -563,7 +541,7 @@ async function extract(options: ExtractOptions): Promise<PageExtraction[]> {
     }
   }
 
-  fs.writeFileSync(
+  writeArtifact(
     path.join(options.output, 'extraction-report.json'),
     JSON.stringify(report, null, 2),
   );

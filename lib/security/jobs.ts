@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { registerJobRoot, unregisterJobRoot } from './quota';
 
 const TTL = 24 * 60 * 60 * 1000;
 const MAX_JOB_BYTES = 128 * 1024 * 1024;
@@ -8,10 +9,17 @@ const MAX_TOTAL_BYTES = 768 * 1024 * 1024;
 export const root = path.resolve(process.env.DESIGNMD_OUTPUT_DIR || path.join(process.cwd(), 'output'));
 const stateRoot = path.resolve(process.env.DESIGNMD_STATE_DIR || path.join(process.cwd(), '.designmd-state'));
 const MAX_JOBS = 12;
+const MAX_STATE_BYTES = 65536;
+const PRUNE_INTERVAL = 10 * 60 * 1000;
+const LOCK_STALE = 10_000;
+const LOCK_WAIT = 600;
+const LOCK_STEP = 15;
 export const jobIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-const known = new Set(['tokens.json','regenerated-ramp.json','tailwind.css','shadcn-theme.css','shadcn-omit-reason.md','preview.html','proof.html','report.html','DESIGN.md','prompts/universal.md']);
+const known = new Set(['tokens.json','regenerated-ramp.json','tailwind.css','shadcn-theme.css','shadcn-omit-reason.md','preview.html','proof.html','report.html','DESIGN.md','prompts/universal.md','extraction-report.json','proof-data.json','proof-summary.json']);
 export function artifactName(name: string): boolean {
-  return known.has(name) || /^screenshots\/(?:[a-zA-Z0-9_-]+\/)?[a-zA-Z0-9_.-]+\.png$/.test(name) && !name.split('/').some(x=>x.startsWith('.') || x.includes('..'));
+  // Both arms need the dot-segment guard: without the parentheses a `..`
+  // segment in a known name would pass and escape the job root when served.
+  return (known.has(name) || /^screenshots\/(?:[a-zA-Z0-9_-]+\/)?[a-zA-Z0-9_.-]+\.png$/.test(name)) && !name.split('/').some(x=>x.startsWith('.') || x.includes('..'));
 }
 function ensureDir(dir: string) {
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -41,7 +49,7 @@ function scan(dir:string,prefix=''): {files:string[];bytes:number} {
   }
   return {files,bytes};
 }
-function prune() {
+export function prune() {
   ensureDir(root);
   let bytes=0,count=0;
   for(const entry of fs.readdirSync(root,{withFileTypes:true})){
@@ -53,34 +61,104 @@ function prune() {
   }
   if(count>=MAX_JOBS||bytes+MAX_JOB_BYTES>MAX_TOTAL_BYTES)throw new Error('Storage capacity reached');
 }
-let active=false;
-let starts:number[]=[];
-export function admit(owner:string): {id:string;dir:string;publish:()=>void;release:()=>void}|null {
-  // One app replica, one active job, one global daily quota. A second
-  // instance must not share this storage; use an external atomic queue first.
-  if(active)return null;
+// Disk must be reclaimed while idle: admission is not the only path that frees space.
+const pruneTimer=setInterval(()=>{try{prune();}catch{/* capacity or io error: retried on the next tick */}},PRUNE_INTERVAL);
+pruneTimer.unref();
+const lockFile=path.join(stateRoot,'admit.lock');
+const sleepCell=new Int32Array(new SharedArrayBuffer(4));
+function alive(pid:number): boolean {
+  try{process.kill(pid,0);return true;}catch(e){return (e as NodeJS.ErrnoException).code==='EPERM';}
+}
+function breakStale(): void {
+  dropLock((grave,raw)=>{
+    let pid=0,at=0;
+    try{
+      const held=JSON.parse(raw) as {pid?:unknown;at?:unknown};
+      if(Number.isSafeInteger(held.pid))pid=held.pid as number;
+      if(Number.isSafeInteger(held.at))at=held.at as number;
+    }catch{at=fs.statSync(grave).mtimeMs;} // half-written lock: fall back to its age
+    return Date.now()-at>LOCK_STALE||(pid>0&&!alive(pid));
+  });
+}
+// Break atomically: rename makes exactly one taker win, and link restores the file
+// when it turns out to be live, so a breaker never deletes a lock it did not judge.
+function dropLock(dead:(grave:string,raw:string)=>boolean): void {
+  const grave=lockFile+'.'+randomUUID();
+  try{fs.renameSync(lockFile,grave);}catch{return;}
+  let drop=false,raw='';
+  try{raw=fs.readFileSync(grave,'utf8');drop=dead(grave,raw);}catch{/* unreadable: treat as live */}
+  if(drop)return fs.rmSync(grave,{force:true});
+  try{fs.linkSync(grave,lockFile);}
+  catch{try{fs.writeFileSync(lockFile,raw,{mode:0o600,flag:'wx'});}catch{/* a newer lock exists */}}
+  fs.rmSync(grave,{force:true});
+}
+// Admission must be atomic across worker processes sharing this volume, so the
+// guard is an exclusive-create lock file, not module state. Fail closed: never
+// enter the critical section without holding the lock.
+function lock(): string {
   ensureDir(stateRoot);
-  const state=path.join(stateRoot,'starts.json');
-  if(fs.existsSync(state)){
-    const stat=fs.lstatSync(state);
-    if(!stat.isFile()||stat.size>65536)throw new Error('Invalid quota state');
-    const data:unknown=JSON.parse(fs.readFileSync(state,'utf8'));
-    if(!Array.isArray(data)||!data.every(x=>typeof x==='number'&&Number.isSafeInteger(x)))throw new Error('Invalid quota state');
-    starts=data;
+  const token=randomUUID(),deadline=Date.now()+LOCK_WAIT;
+  for(;;){
+    try{
+      const fd=fs.openSync(lockFile,'wx',0o600);
+      try{fs.writeSync(fd,JSON.stringify({pid:process.pid,at:Date.now(),token}));}finally{fs.closeSync(fd);}
+      return token;
+    }catch(e){
+      if((e as NodeJS.ErrnoException).code!=='EEXIST')throw e;
+    }
+    breakStale();
+    if(Date.now()>deadline)throw new Error('Storage busy');
+    Atomics.wait(sleepCell,0,0,LOCK_STEP);
   }
-  const now=Date.now();
-  starts=starts.filter(t=>t>now-TTL);
-  if(starts.length>=12)return null;
-  prune();
-  const id=randomUUID(),dir=path.join(root,id);
-  fs.mkdirSync(dir,{mode:0o700});
-  try {
-    const temp=path.join(stateRoot,id+'.tmp');
-    fs.writeFileSync(temp,JSON.stringify([...starts,now]),{mode:0o600,flag:'wx'});
-    fs.renameSync(temp,state);starts.push(now);
-  } catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
-  active=true;
+}
+function unlock(token:string): void {
+  // Only drop the lock we took: a critical section that outlived LOCK_STALE may
+  // already have been broken and re-taken by another process.
+  dropLock((_grave,raw)=>{try{return (JSON.parse(raw) as {token?:unknown}).token===token;}catch{return false;}});
+}
+function readStarts(state:string): number[] {
+  let fd:number;
+  try{fd=fs.openSync(state,'r');}
+  catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return [];throw e;}
+  try{
+    // Absent file means no admission yet. Anything present but unreadable fails
+    // closed: treating it as empty would hand out a fresh daily quota.
+    const stat=fs.fstatSync(fd);
+    if(!stat.isFile()||stat.size>MAX_STATE_BYTES)throw new Error('Invalid quota state');
+    const buf=Buffer.alloc(MAX_STATE_BYTES+1);
+    let len=0,n=0;
+    while(len<buf.length&&(n=fs.readSync(fd,buf,len,buf.length-len,len))>0)len+=n;
+    if(len>MAX_STATE_BYTES)throw new Error('Invalid quota state');
+    let data:unknown;
+    try{data=JSON.parse(buf.toString('utf8',0,len));}catch{throw new Error('Invalid quota state');}
+    if(!Array.isArray(data)||!data.every(x=>typeof x==='number'&&Number.isSafeInteger(x)))throw new Error('Invalid quota state');
+    return data as number[];
+  }finally{fs.closeSync(fd);}
+}
+let active=false;
+export function admit(owner:string): {id:string;dir:string;publish:()=>void;release:()=>void}|null {
+  // One active job per process; other processes are serialised by the lock file.
+  if(active)return null;
   let published=false,released=false;
+  const token=lock();
+  let id:string,dir:string;
+  try{
+    ensureDir(stateRoot);
+    const state=path.join(stateRoot,'starts.json');
+    const now=Date.now();
+    const starts=readStarts(state).filter(t=>t>now-TTL);
+    if(starts.length>=MAX_JOBS)return null;
+    prune();
+    id=randomUUID();dir=path.join(root,id);
+    fs.mkdirSync(dir,{mode:0o700});
+    registerJobRoot(dir);
+    try {
+      const temp=path.join(stateRoot,id+'.tmp');
+      fs.writeFileSync(temp,JSON.stringify([...starts,now]),{mode:0o600,flag:'wx'});
+      fs.renameSync(temp,state);
+    } catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
+    active=true;
+  } finally {unlock(token);}
   return {id,dir,publish(){
     const {files}=scan(dir);
     fs.writeFileSync(path.join(dir,'.manifest.json'),JSON.stringify({owner,expires:Date.now()+TTL,files}),{mode:0o600,flag:'wx'});
@@ -88,7 +166,7 @@ export function admit(owner:string): {id:string;dir:string;publish:()=>void;rele
   },release(){
     if(released)return;released=true;
     try{if(!published)fs.rmSync(dir,{recursive:true,force:true});}
-    finally{active=false;}
+    finally{unregisterJobRoot(dir);active=false;}
   }};
 }
 export function ownedArtifact(owner:string,id:string,name:string):string|null {

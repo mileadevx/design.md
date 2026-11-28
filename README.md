@@ -196,7 +196,7 @@ public/          Static assets (hero image, footer image, pixel font)
 - **React 19**
 - **Tailwind CSS v4**
 - **TypeScript** (strict)
-- **Playwright** + `puppeteer-extra-plugin-stealth`
+- **Playwright** (headless Chromium)
 - **culori** for OKLCH math
 - **Vitest** for engine tests
 - **Simple Icons** for brand logos

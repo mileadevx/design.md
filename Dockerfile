@@ -15,7 +15,7 @@
 # ─── Stage 1: builder ─────────────────────────────────────────────────
 # Installs ALL deps (dev + prod), runs `pnpm build`, then prunes to
 # production-only deps so the runtime stage can copy a slim node_modules.
-FROM mcr.microsoft.com/playwright:v1.59.1-noble AS builder
+FROM mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53 AS builder
 
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
@@ -32,15 +32,14 @@ COPY . .
 RUN pnpm build
 
 # Strip dev deps now that the build artifacts exist. Keeps the runtime
-# node_modules to just what's needed at request-time (playwright,
-# playwright-extra, puppeteer-extra-plugin-stealth, css-tree, culori,
-# next, react, react-dom, plus their transitive prod deps).
+# node_modules to just what's needed at request-time (playwright, css-tree,
+# culori, next, react, react-dom, plus their transitive prod deps).
 RUN pnpm prune --prod
 
 # ─── Stage 2: runtime ─────────────────────────────────────────────────
 # Same Playwright base image for the Chromium binary + system libs that
 # the API route needs to launch headless browsers.
-FROM mcr.microsoft.com/playwright:v1.59.1-noble AS runtime
+FROM mcr.microsoft.com/playwright:v1.59.1-noble@sha256:b0ab6f3cb99aa7803adbc14d9027ec1785fc6e433b97e134e0f8fe61683b6b53 AS runtime
 
 # pnpm needed only because `pnpm start` is the documented entry point.
 # Could swap to `node node_modules/next/dist/bin/next start` to drop

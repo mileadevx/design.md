@@ -147,7 +147,15 @@ export function CommandPalette() {
       // (Linear / GitHub pattern).
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((o) => !o);
+        if (open) {
+          setOpen(false);
+        } else {
+          // Reset in the event handler, not an effect: the palette always
+          // opens empty with the first row selected.
+          setQuery("");
+          setSelectedIndex(0);
+          setOpen(true);
+        }
         return;
       }
       if (e.key === "Escape" && open) {
@@ -159,11 +167,9 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  // ─── Reset state on open; lock body scroll while open ────────────────────
+  // ─── Lock body scroll while open; focus the input once mounted ───────────
   useEffect(() => {
     if (!open) return;
-    setQuery("");
-    setSelectedIndex(0);
     // Focus the input on the next tick so it's mounted.
     requestAnimationFrame(() => inputRef.current?.focus());
     const prev = document.body.style.overflow;
@@ -173,10 +179,13 @@ export function CommandPalette() {
     };
   }, [open]);
 
-  // Filter changed → reset selection to top.
-  useEffect(() => {
+  // Filter changed → reset selection to top. Derived during render so the
+  // highlight never lags one paint behind the filtered list.
+  const [lastQuery, setLastQuery] = useState(query);
+  if (lastQuery !== query) {
+    setLastQuery(query);
     setSelectedIndex(0);
-  }, [query]);
+  }
 
   // ─── In-palette keyboard nav ─────────────────────────────────────────────
   const onInputKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {

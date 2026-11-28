@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { writeArtifact } from '../security/quota';
 import * as path from 'path';
 import type { DesignTokens, ColorToken } from './types';
 
@@ -6,6 +7,16 @@ import type { DesignTokens, ColorToken } from './types';
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Token values land in style attributes and <style> blocks. Drop the characters that can
+// close a declaration, an attribute or the style element, then HTML-escape the remainder.
+function cssValue(s: string): string {
+  const safe = s
+    .replace(/[<>{};!'"\\\u0000-\u001f]/g, '')
+    .replace(/\/\*|\*\//g, '')
+    .replace(/(?:url|image-set|expression)\s*\(/gi, '');
+  return escapeHtml(safe);
 }
 
 function topColors(tokens: ColorToken[], n: number): ColorToken[] {
@@ -128,7 +139,7 @@ function buildButtonVariants(tokens: DesignTokens, maxVariants: number = 3): But
   });
 }
 
-function generatePreviewHtml(tokens: DesignTokens): string {
+export function generatePreviewHtml(tokens: DesignTokens): string {
   const colors = topColors(tokens.colorTokens, 20);
   const typo = tokens.typographyLevels.slice(0, 8);
   const shadows = tokens.shadowTokens.slice(0, 5);
@@ -150,16 +161,16 @@ function generatePreviewHtml(tokens: DesignTokens): string {
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: '${escapeHtml(fontFamily)}', system-ui, -apple-system, sans-serif;
-    background: ${bgColor};
-    color: ${textColor};
+    font-family: '${cssValue(fontFamily)}', system-ui, -apple-system, sans-serif;
+    background: ${cssValue(bgColor)};
+    color: ${cssValue(textColor)};
     line-height: 1.5;
     padding: 2rem;
     max-width: 1200px;
     margin: 0 auto;
   }
   h1 { font-size: 2rem; margin-bottom: 2rem; font-weight: 700; }
-  h2 { font-size: 1.25rem; margin: 2.5rem 0 1rem; font-weight: 600; border-bottom: 1px solid ${primary}40; padding-bottom: 0.5rem; }
+  h2 { font-size: 1.25rem; margin: 2.5rem 0 1rem; font-weight: 600; border-bottom: 1px solid ${cssValue(primary)}40; padding-bottom: 0.5rem; }
   .section { margin-bottom: 3rem; }
 
   /* Color Swatches */
@@ -168,7 +179,7 @@ function generatePreviewHtml(tokens: DesignTokens): string {
     width: 120px;
     border-radius: 8px;
     overflow: hidden;
-    border: 1px solid ${textColor}20;
+    border: 1px solid ${cssValue(textColor)}20;
   }
   .color-swatch__block { height: 60px; }
   .color-swatch__info { padding: 0.5rem; font-size: 0.75rem; }
@@ -176,7 +187,7 @@ function generatePreviewHtml(tokens: DesignTokens): string {
   .color-swatch__freq { opacity: 0.6; }
 
   /* Typography Scale */
-  .typo-row { margin-bottom: 1rem; padding: 0.75rem; border-left: 3px solid ${primary}; background: ${textColor}05; }
+  .typo-row { margin-bottom: 1rem; padding: 0.75rem; border-left: 3px solid ${cssValue(primary)}; background: ${cssValue(textColor)}05; }
   .typo-meta { font-size: 0.75rem; opacity: 0.6; font-family: monospace; margin-top: 0.25rem; }
 
   /* Components */
@@ -195,22 +206,22 @@ function generatePreviewHtml(tokens: DesignTokens): string {
 ${buttonVariants
   ? buttonVariants.map((v) => `  .btn--${v.slug} {
 ${v.baseDecls}
-${v.transition ? `    transition: ${v.transition};` : '    transition: background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms;'}
+${v.transition ? `    transition: ${cssValue(v.transition)};` : '    transition: background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms;'}
   }
   .btn--${v.slug}:hover {
 ${v.hoverDecls ?? '    opacity: 0.85;'}
   }`).join('\n')
   : `  .btn { transition: opacity 0.15s; }
   .btn:hover { opacity: 0.85; }
-  .btn--primary { background: ${primary}; color: #fff; }
-  .btn--secondary { background: transparent; color: ${textColor}; border: 1px solid ${textColor}30; }`}
+  .btn--primary { background: ${cssValue(primary)}; color: #fff; }
+  .btn--secondary { background: transparent; color: ${cssValue(textColor)}; border: 1px solid ${cssValue(textColor)}30; }`}
 
   /* Shadow Showcase */
   .shadow-grid { display: flex; flex-wrap: wrap; gap: 1.5rem; }
   .shadow-card {
     width: 160px;
     height: 100px;
-    background: ${bgColor};
+    background: ${cssValue(bgColor)};
     display: flex;
     align-items: center;
     justify-content: center;
@@ -218,7 +229,7 @@ ${v.hoverDecls ?? '    opacity: 0.85;'}
     font-family: monospace;
     word-break: break-all;
     padding: 0.5rem;
-    border: 1px solid ${textColor}10;
+    border: 1px solid ${cssValue(textColor)}10;
   }
 
   /* Input */
@@ -230,9 +241,9 @@ ${v.hoverDecls ?? '    opacity: 0.85;'}
   }
   .input {
     padding: 0.625rem 0.875rem;
-    border: 1px solid ${textColor}30;
-    background: ${bgColor};
-    color: ${textColor};
+    border: 1px solid ${cssValue(textColor)}30;
+    background: ${cssValue(bgColor)};
+    color: ${cssValue(textColor)};
     font-size: 0.875rem;
     font-family: inherit;
     outline: none;
@@ -242,8 +253,8 @@ ${v.hoverDecls ?? '    opacity: 0.85;'}
   /* Card */
   .card {
     padding: 1.5rem;
-    background: ${bgColor};
-    border: 1px solid ${textColor}15;
+    background: ${cssValue(bgColor)};
+    border: 1px solid ${cssValue(textColor)}15;
     max-width: 360px;
   }
   .card h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
@@ -260,9 +271,9 @@ ${v.hoverDecls ?? '    opacity: 0.85;'}
 <h2>Color Palette (${colors.length} tokens)</h2>
 <div class="color-grid">
 ${colors.map((c) => `  <div class="color-swatch">
-    <div class="color-swatch__block" style="background:${c.hex}"></div>
+    <div class="color-swatch__block" style="background:${cssValue(c.hex)}"></div>
     <div class="color-swatch__info">
-      <div class="color-swatch__hex">${c.hex}</div>
+      <div class="color-swatch__hex">${escapeHtml(c.hex)}</div>
       <div class="color-swatch__freq">freq: ${c.frequency}</div>
     </div>
   </div>`).join('\n')}
@@ -273,8 +284,8 @@ ${colors.map((c) => `  <div class="color-swatch">
 <section class="section">
 <h2>Typography Scale (${typo.length} levels)</h2>
 ${typo.map((t) => `<div class="typo-row">
-  <div style="font-family:'${escapeHtml(t.fontFamily)}',system-ui;font-size:${t.fontSize};font-weight:${t.fontWeight};line-height:${t.lineHeight}">The quick brown fox</div>
-  <div class="typo-meta">${escapeHtml(t.fontFamily)} · ${t.fontSize} · ${t.fontWeight} · ${t.lineHeight}</div>
+  <div style="font-family:'${cssValue(t.fontFamily)}',system-ui;font-size:${cssValue(t.fontSize)};font-weight:${cssValue(t.fontWeight)};line-height:${cssValue(t.lineHeight)}">The quick brown fox</div>
+  <div class="typo-meta">${escapeHtml(t.fontFamily)} · ${escapeHtml(t.fontSize)} · ${escapeHtml(t.fontWeight)} · ${escapeHtml(t.lineHeight)}</div>
 </div>`).join('\n')}
 </section>
 
@@ -284,18 +295,18 @@ ${typo.map((t) => `<div class="typo-row">
 <div class="btn-row">
 ${buttonVariants
   ? buttonVariants.map((v) => `  <button class="btn btn--${v.slug}">${escapeHtml(v.label)}</button>`).join('\n')
-  : `  <button class="btn btn--primary" style="border-radius:${radii[0]?.value ?? '6px'}">Primary Action</button>
-  <button class="btn btn--secondary" style="border-radius:${radii[0]?.value ?? '6px'}">Secondary</button>`}
+  : `  <button class="btn btn--primary" style="border-radius:${cssValue(radii[0]?.value ?? '6px')}">Primary Action</button>
+  <button class="btn btn--secondary" style="border-radius:${cssValue(radii[0]?.value ?? '6px')}">Secondary</button>`}
 </div>
 </section>
 
 <section class="section">
 <h2>Input</h2>
 <div class="input-demo">
-  <input class="input" style="border-radius:${radii[0]?.value ?? '4px'}" placeholder="Email address" />
+  <input class="input" style="border-radius:${cssValue(radii[0]?.value ?? '4px')}" placeholder="Email address" />
 ${buttonVariants
   ? `  <button class="btn btn--${buttonVariants[0].slug}">Submit</button>`
-  : `  <button class="btn btn--primary" style="border-radius:${radii[0]?.value ?? '6px'}">Submit</button>`}
+  : `  <button class="btn btn--primary" style="border-radius:${cssValue(radii[0]?.value ?? '6px')}">Submit</button>`}
 </div>
 </section>
 
@@ -303,14 +314,14 @@ ${buttonVariants
 ${shadows.length > 0 ? `<section class="section">
 <h2>Shadow System (${shadows.length} levels)</h2>
 <div class="shadow-grid">
-${shadows.map((s) => `  <div class="shadow-card" style="box-shadow:${escapeHtml(s.value)};border-radius:${radii[0]?.value ?? '8px'}">${escapeHtml(s.type)}</div>`).join('\n')}
+${shadows.map((s) => `  <div class="shadow-card" style="box-shadow:${cssValue(s.value)};border-radius:${cssValue(radii[0]?.value ?? '8px')}">${escapeHtml(s.type)}</div>`).join('\n')}
 </div>
 </section>` : ''}
 
 <!-- Card -->
 <section class="section">
 <h2>Card</h2>
-<div class="card" style="border-radius:${radii[0]?.value ?? '8px'};${shadows[0] ? `box-shadow:${shadows[0].value}` : ''}">
+<div class="card" style="border-radius:${cssValue(radii[0]?.value ?? '8px')};${shadows[0] ? `box-shadow:${cssValue(shadows[0].value)}` : ''}">
   <h3>Example Card</h3>
   <p>This card uses the extracted tokens background, border, shadow, and radius values all come from the site's design system.</p>
 </div>
@@ -325,7 +336,7 @@ ${shadows.map((s) => `  <div class="shadow-card" style="box-shadow:${escapeHtml(
 export function generatePreview(tokensPath: string, outputDir: string): void {
   const tokens: DesignTokens = JSON.parse(fs.readFileSync(tokensPath, 'utf-8'));
   const html = generatePreviewHtml(tokens);
-  fs.writeFileSync(path.join(outputDir, 'preview.html'), html);
+  writeArtifact(path.join(outputDir, 'preview.html'), html);
   console.log(`  Generated preview.html`);
 }
 
