@@ -18,7 +18,7 @@ permissions:
 jobs:
   test:
     name: Type-check + Lint + Test + Build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 15
 
     env:
